@@ -2,94 +2,20 @@
 
 # Chaos Mesh MCP Server
 
-基于 Model Context Protocol (MCP) 的 Chaos Mesh 故障注入服务器，针对 AWS EKS 环境优化，支持全命名空间操作。
+让 AI 助手执行 Chaos Mesh 混沌实验的 MCP 服务，针对 Amazon EKS 做了适配。
 
-## 功能特性
+> 适合在**非生产**集群做交互式探索。定时执行或生产环境的实验，请使用带审批和自动停止条件的流水线。
 
-- **Pod 故障注入**：Kill Pod、注入故障、CPU/内存压力测试
-- **网络混沌**：模拟网络延迟、分区、带宽限制
-- **主机级混沌**：节点 CPU/内存压力、磁盘操作
-- **EKS 优化**：针对 AWS EKS 的 RBAC 和认证增强支持
-- **命名空间支持**：所有工具支持自定义命名空间
-- **完善的错误处理**：详细错误信息和重试机制
-- **健康监控**：内置健康检查和诊断
+## 快速开始
 
----
-
-## EKS 认证方式
-
-MCP Server 连接 EKS 集群有以下两种认证方式：
-
-### 方式一：静态 ServiceAccount Token（推荐）
-
-通过运行 setup 脚本生成，产出一个包含长期 ServiceAccount Token 的独立 kubeconfig 文件。**运行时不依赖 AWS CLI 或 IAM 凭证。**
+需要能用 `kubectl` 访问已安装 Chaos Mesh 的集群，并安装 [uv](https://docs.astral.sh/uv/)。
 
 ```bash
-# 一次性执行：创建 RBAC + 生成 kubeconfig
-./setup-eks-permissions.sh
-
-# 用生成的 kubeconfig 启动 MCP Server
-python server.py --kubeconfig ./chaos-mesh-mcp-kubeconfig
+git clone https://github.com/RadiumGu/Chaosmesh-MCP.git && cd Chaosmesh-MCP
+./scripts/setup.sh --namespaces my-app
 ```
 
-**优点：** 可移植、运行时无 AWS 依赖、权限最小化（仅 Chaos Mesh 相关）
-
-**缺点：** Token 有固定有效期（默认 1 年），到期需重新生成
-
----
-
-### 方式二：管理员 kubeconfig（exec 认证）
-
-如果集群管理员直接提供 kubeconfig 文件（通常由 `aws eks update-kubeconfig` 生成），MCP Server 可以直接使用。该格式在每次请求时通过 `aws eks get-token` 获取临时 Token。
-
-```bash
-# 用管理员提供的 kubeconfig 启动
-python server.py --kubeconfig /path/to/admin-kubeconfig
-```
-
-或通过环境变量设置：
-
-```bash
-export KUBECONFIG=/path/to/admin-kubeconfig
-python server.py
-```
-
-**前提条件：**
-- MCP Server 所在机器必须安装 `aws` CLI
-- 机器必须有有效的 AWS 凭证（IAM Role / `~/.aws/credentials`）
-- 该 IAM 身份必须在 EKS 的 `aws-auth` ConfigMap 中有映射
-
-**优点：** 复用已有管理员凭证，无需额外配置
-
-**缺点：** 依赖 AWS CLI + IAM 凭证，权限为 admin 级别（范围过大）
-
----
-
-> **建议：** 生产环境使用方式一。测试时如管理员可直接提供 kubeconfig，使用方式二更快捷。
-
----
-
-## 使用 uvx 快速开始（推荐）
-
-### 1. 一次性环境配置
-
-```bash
-cd /home/ec2-user/mcp-servers/Chaosmesh-MCP
-
-# 运行 uvx 设置脚本（包含 EKS 权限配置和 kubeconfig 生成）
-./setup-uvx.sh
-```
-
-脚本会自动完成：
-- 安装 Chaos Mesh（如未安装）
-- 创建必要的 RBAC 权限
-- 生成包含 ServiceAccount 凭证的 `chaos-mesh-mcp-kubeconfig`
-- 创建 uvx 环境配置
-- 验证配置是否正确
-
-### 2. MCP 配置
-
-添加到 `~/.aws/amazonq/mcp.json`：
+然后在 MCP 客户端中添加：
 
 ```json
 {
@@ -97,111 +23,69 @@ cd /home/ec2-user/mcp-servers/Chaosmesh-MCP
     "chaosmesh-mcp": {
       "command": "uvx",
       "args": [
-        "--from",
-        "git+https://github.com/RadiumGu/Chaosmesh-MCP.git",
+        "--from", "git+https://github.com/RadiumGu/Chaosmesh-MCP.git",
         "chaosmesh-mcp",
-        "--kubeconfig",
-        "/home/ec2-user/mcp-servers/Chaosmesh-MCP/chaos-mesh-mcp-kubeconfig",
-        "--skip-env-check",
-        "--transport",
-        "stdio"
+        "--kubeconfig", "/path/to/Chaosmesh-MCP/chaos-mesh-mcp-kubeconfig"
       ],
-      "env": {
-        "KUBECONFIG": "/home/ec2-user/mcp-servers/Chaosmesh-MCP/chaos-mesh-mcp-kubeconfig",
-        "AWS_REGION": "us-east-2"
-      },
-      "autoApprove": [],
-      "disabled": false,
-      "transportType": "stdio"
+      "env": {"CHAOS_ALLOWED_NAMESPACES": "my-app"}
     }
   }
 }
 ```
 
-### 3. 开始使用
+认证、权限和升级说明见 [docs/setup.md](docs/setup.md)（英文）。
 
-重启 Amazon Q CLI：
+## 工具
+
+| 分组 | 工具 |
+|---|---|
+| Pod | `pod_kill` `pod_failure` `container_kill` `pod_cpu_stress` `pod_memory_stress` |
+| 网络 | `network_delay` `network_loss` `network_corrupt` `network_duplicate` `network_bandwidth` `network_partition` |
+| 应用 | `dns_chaos` `http_chaos` `io_chaos` `time_chaos` `kernel_chaos` |
+| 主机（需要 chaosd） | `host_cpu_stress` `host_memory_stress` `host_disk_fill` `host_read_payload` `host_write_payload` |
+| Istio | `inject_delay_fault` `remove_delay_fault` |
+| 实验管理 | `list_experiments` `get_experiment_status` `delete_experiment` |
+| 集群 | `health_check` `list_namespaces` `list_services_in_namespace` `get_logs` `load_generate` `get_load_test_results` |
+
+典型过程：`health_check` → `network_delay` → 用 `get_experiment_status` 查到 `injected` →
+观察应用 → `delete_experiment`，或等到 `recovered`。
+
+## 默认安全设置
+
+- Pod 类故障默认只影响 **1 个 Pod**，除非用 `mode` 指定。网络故障的 `direction` 为 `from` 或
+  `both` 时，还会影响 `target_service` 的全部 Pod。
+- 所有 Chaos Mesh 故障都有时长，且不超过 `CHAOS_MAX_DURATION`。Istio 延迟例外，必须手动移除。
+- 服务没有运行中的 Pod 时，拒绝注入。
+- 不能对 `kube-system`、`kube-public`、`kube-node-lease`、`chaos-mesh` 注入故障。
+- 实验创建成功不等于故障已生效，要用 `get_experiment_status` 确认。
+
+| 环境变量 | 默认值 | 作用 |
+|---|---|---|
+| `CHAOS_ALLOWED_NAMESPACES` | 空（除受保护的以外都允许） | 允许注入的命名空间，逗号分隔 |
+| `CHAOS_MAX_DURATION` | `1h` | 允许的最长时长 |
+| `CHAOS_MESH_NAMESPACE` | `chaos-mesh` | Chaos Mesh 的安装位置 |
+
+## 代码结构
+
+```
+src/chaosmesh_mcp/
+├── server.py        入口，统一错误处理
+├── config.py        环境变量配置
+├── validation.py    输入校验，规则与 Chaos Mesh webhook 一致
+├── kube.py          唯一访问 Kubernetes 的模块
+├── experiments.py   创建、列出、查询、删除实验
+└── tools/           每类故障一个模块
+deploy/              RBAC 权限
+scripts/             安装脚本、CRD schema 更新脚本
+tests/               离线测试，对照官方 CRD schema
+```
+
+新增故障类型：在 `tools/` 的对应模块加一个函数，并在 `tests/test_tools.py` 的 `INJECTIONS` 加一条用例。
 
 ```bash
-/quit
-q chat
+uv run --group dev pytest
 ```
 
-MCP Server 将通过 uvx 按需自动启动。
+## 许可证
 
----
-
-## 命名空间支持
-
-所有工具均支持指定自定义命名空间：
-
-- `pod_kill(service, duration, mode, value, namespace="default")`
-- `pod_failure(service, duration, mode, value, namespace="default")`
-- `pod_cpu_stress(service, duration, mode, value, container_names, workers, load, namespace="default")`
-- `pod_memory_stress(service, duration, mode, value, container_names, size, time, namespace="default")`
-- `container_kill(service, duration, mode, value, container_names, namespace="default")`
-- `network_partition(service, mode, value, direction, external_targets, namespace="default")`
-- `network_bandwidth(service, mode, value, direction, rate, limit, buffer, external_targets, namespace="default")`
-- `delete_experiment(type, name, namespace="default")`
-- `inject_delay_fault(service, delay, namespace="default")`
-- `remove_delay_fault(service, namespace="default")`
-
-### 新增命名空间管理工具
-
-- `list_namespaces()` — 列出集群中所有命名空间
-- `list_services_in_namespace(namespace="default")` — 列出指定命名空间中的服务
-- `health_check()` — 系统健康检查
-
-### 使用示例
-
-```python
-# 列出所有命名空间
-namespaces = list_namespaces()
-
-# 列出 votingapp 命名空间中的服务
-services = list_services_in_namespace("votingapp")
-
-# 在 votingapp 命名空间中杀死 50% 的 pods，持续 30 秒
-pod_kill(
-    service="votingapp",
-    duration="30s",
-    mode="fixed-percent",
-    value="50",
-    namespace="votingapp"
-)
-
-# 检查系统健康状态
-health_status = health_check()
-```
-
----
-
-## 故障排除
-
-### 常见问题
-
-1. **kubeconfig 文件不存在** — 运行 `./setup-uvx.sh` 或 `./setup-eks-permissions.sh`
-2. **权限错误** — 确保 AWS 凭证有 EKS 访问权限
-3. **连接问题** — 验证 kubectl 是否能访问集群
-4. **服务未找到** — 使用 `list_services_in_namespace()` 确认服务名和命名空间
-
-### 查看日志
-
-```bash
-# 查看 Chaos Mesh 控制器日志
-kubectl logs -n chaos-mesh -l app.kubernetes.io/name=chaos-mesh
-
-# 查看所有命名空间的实验
-kubectl get podchaos --all-namespaces
-```
-
----
-
-## 文档
-
-- **[README.md](README.md)** — 英文版
-- **[README_zh.md](README_zh.md)** — 本文件（中文版）
-- **[EKS-SETUP.md](EKS-SETUP.md)** — EKS 专项配置指南
-- **[SETUP.md](SETUP.md)** — 通用安装指南
-- **[UVX-USAGE.md](UVX-USAGE.md)** — uvx 使用指南
-- **[MIGRATION-TO-UVX.md](MIGRATION-TO-UVX.md)** — 从手动安装迁移到 uvx
+MIT

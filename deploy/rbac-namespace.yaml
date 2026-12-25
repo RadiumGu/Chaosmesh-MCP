@@ -1,0 +1,35 @@
+# Applied to each target namespace: kubectl apply -n <namespace> -f rbac-namespace.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: chaos-mesh-mcp
+rules:
+- apiGroups: ["chaos-mesh.org"]
+  resources:
+  - podchaos
+  - stresschaos
+  - networkchaos
+  - dnschaos
+  - httpchaos
+  - iochaos
+  - timechaos
+  verbs: ["get", "list", "create", "delete"]
+- apiGroups: [""]
+  resources: ["pods", "services"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["pods/log"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: chaos-mesh-mcp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: chaos-mesh-mcp
+subjects:
+- kind: ServiceAccount
+  name: chaos-mesh-mcp
+  namespace: chaos-mesh
