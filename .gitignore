@@ -9,9 +9,6 @@ wheels/
 # Virtual environments
 .venv
 
-# Package manager lock files
-uv.lock
-
 # Kubernetes sensitive files
 *kubeconfig*
 *token*

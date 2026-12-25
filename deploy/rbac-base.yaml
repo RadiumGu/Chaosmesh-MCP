@@ -1,0 +1,54 @@
+# Applied once. Replace nothing here; target namespaces are granted in rbac-namespace.yaml.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chaos-mesh-mcp
+  namespace: chaos-mesh
+---
+# list_namespaces
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: chaos-mesh-mcp-namespace-reader
+rules:
+- apiGroups: [""]
+  resources: ["namespaces"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: chaos-mesh-mcp-namespace-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: chaos-mesh-mcp-namespace-reader
+subjects:
+- kind: ServiceAccount
+  name: chaos-mesh-mcp
+  namespace: chaos-mesh
+---
+# health_check
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: chaos-mesh-mcp-health
+  namespace: chaos-mesh
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: chaos-mesh-mcp-health
+  namespace: chaos-mesh
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: chaos-mesh-mcp-health
+subjects:
+- kind: ServiceAccount
+  name: chaos-mesh-mcp
+  namespace: chaos-mesh
